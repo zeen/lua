@@ -260,6 +260,9 @@ Proto *luaF_newproto (lua_State *L) {
   f->linedefined = 0;
   f->lastlinedefined = 0;
   f->source = NULL;
+#if defined(LUA_USE_PERF) && defined(__linux__) && defined(__x86_64__)
+  f->perf_trampoline = NULL;
+#endif
   return f;
 }
 

@@ -74,6 +74,7 @@
 #include "lzio.c"
 #include "lctype.c"
 #include "lopcodes.c"
+#include "lperf.c"
 #include "lmem.c"
 #include "lundump.c"
 #include "ldump.c"

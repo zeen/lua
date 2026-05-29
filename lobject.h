@@ -569,6 +569,9 @@ typedef struct Proto {
   AbsLineInfo *abslineinfo;  /* idem */
   LocVar *locvars;  /* information about local variables (debug information) */
   TString  *source;  /* used for debug information */
+#if defined(LUA_USE_PERF) && defined(__linux__) && defined(__x86_64__)
+  void *perf_trampoline;  /* Linux perf trampoline for this prototype */
+#endif
   GCObject *gclist;
 } Proto;
 

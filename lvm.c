@@ -24,6 +24,7 @@
 #include "lgc.h"
 #include "lobject.h"
 #include "lopcodes.h"
+#include "lperf.h"
 #include "lstate.h"
 #include "lstring.h"
 #include "ltable.h"
@@ -1151,6 +1152,15 @@ void luaV_finishOp (lua_State *L) {
 #define vmbreak		break
 
 
+static void perfcall (lua_State *L, CallInfo *ci, Proto *p) {
+  L->nCcalls++;
+  if (l_unlikely(getCcalls(L) >= LUAI_MAXCCALLS))
+    luaE_checkcstack(L);
+  luaP_calltrampoline(L, ci, p, luaV_execute);
+  L->nCcalls--;
+}
+
+
 void luaV_execute (lua_State *L, CallInfo *ci) {
   LClosure *cl;
   TValue *k;
@@ -1684,6 +1694,11 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
         savepc(L);  /* in case of errors */
         if ((newci = luaD_precall(L, ra, nresults)) == NULL)
           updatetrap(ci);  /* C call; nothing else to be done */
+        else if (l_unlikely(luaP_perfenabled())) {
+          newci->callstatus = CIST_FRESH;
+          perfcall(L, newci, ci_func(newci)->p);
+          updatetrap(ci);
+        }
         else {  /* Lua call: run function in this same C frame */
           ci = newci;
           goto startfunc;
@@ -1707,8 +1722,14 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
           lua_assert(L->tbclist.p < base);  /* no pending tbc variables */
           lua_assert(base == ci->func.p + 1);
         }
-        if ((n = luaD_pretailcall(L, ci, ra, b, delta)) < 0)  /* Lua function? */
-          goto startfunc;  /* execute the callee */
+        if ((n = luaD_pretailcall(L, ci, ra, b, delta)) < 0) {  /* Lua function? */
+          if (l_unlikely(luaP_perfenabled())) {
+            perfcall(L, ci, ci_func(ci)->p);
+            goto ret;
+          }
+          else
+            goto startfunc;  /* execute the callee */
+        }
         else {  /* C function? */
           ci->func.p -= delta;  /* restore 'func' (if vararg) */
           luaD_poscall(L, ci, n);  /* finish caller */

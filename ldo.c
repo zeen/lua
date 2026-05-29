@@ -24,6 +24,7 @@
 #include "lmem.h"
 #include "lobject.h"
 #include "lopcodes.h"
+#include "lperf.h"
 #include "lparser.h"
 #include "lstate.h"
 #include "lstring.h"
@@ -641,7 +642,7 @@ l_sinline void ccall (lua_State *L, StkId func, int nResults, l_uint32 inc) {
   }
   if ((ci = luaD_precall(L, func, nResults)) != NULL) {  /* Lua function? */
     ci->callstatus = CIST_FRESH;  /* mark that it is a "fresh" execute */
-    luaV_execute(L, ci);  /* call it */
+    luaP_calltrampoline(L, ci, ci_func(ci)->p, luaV_execute);
   }
   L->nCcalls -= inc;
 }
@@ -748,7 +749,7 @@ static void unroll (lua_State *L, void *ud) {
       finishCcall(L, ci);  /* complete its execution */
     else {  /* Lua function */
       luaV_finishOp(L);  /* finish interrupted instruction */
-      luaV_execute(L, ci);  /* execute down to higher C 'boundary' */
+      luaP_calltrampoline(L, ci, ci_func(ci)->p, luaV_execute);
     }
   }
 }
@@ -804,7 +805,7 @@ static void resume (lua_State *L, void *ud) {
       lua_assert(ci->callstatus & CIST_HOOKYIELD);
       ci->u.l.savedpc--;
       L->top.p = firstArg;  /* discard arguments */
-      luaV_execute(L, ci);  /* just continue running Lua code */
+      luaP_calltrampoline(L, ci, ci_func(ci)->p, luaV_execute);
     }
     else {  /* 'common' yield */
       if (ci->u.c.k != NULL) {  /* does it have a continuation function? */

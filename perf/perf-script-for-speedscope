@@ -1,0 +1,60 @@
+#!/bin/sh
+#
+# Filter `perf script` output for speedscope.
+#
+# Lua perf-map symbols are emitted as trampoline frames. In call stacks, each
+# `lua::...` frame is normally adjacent to the real interpreter dispatch frame
+# `luaV_execute`. The dispatch frame is useful in raw perf output, but it adds
+# visual noise in speedscope. This filter removes only those adjacent
+# `luaV_execute` frames and leaves the rest of the stack intact.
+
+set -eu
+
+usage() {
+  echo "usage: $0 [perf-script.txt]" >&2
+  exit 2
+}
+
+case $# in
+  0) input=- ;;
+  1) input=$1 ;;
+  *) usage ;;
+esac
+
+awk '
+function is_luavexecute(line) {
+  return line ~ /^[[:space:]]+[[:xdigit:]]+[[:space:]]+luaV_execute(\+|[[:space:]])/
+}
+
+function is_luaframe(line) {
+  return line ~ /[[:space:]]lua::/
+}
+
+function flush_record(    i, prevline, nextline) {
+  for (i = 1; i <= nlines; i++) {
+    prevline = (i > 1) ? lines[i - 1] : ""
+    nextline = (i < nlines) ? lines[i + 1] : ""
+    if (is_luavexecute(lines[i]) &&
+        (is_luaframe(prevline) || is_luaframe(nextline)))
+      continue
+    print lines[i]
+  }
+  print ""
+  delete lines
+  nlines = 0
+}
+
+/^$/ {
+  flush_record()
+  next
+}
+
+{
+  lines[++nlines] = $0
+}
+
+END {
+  if (nlines > 0)
+    flush_record()
+}
+' "$input"
